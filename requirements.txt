@@ -1,0 +1,8 @@
+# TwinForge runs on the Python 3.10+ standard library only.
+# There are no third-party runtime dependencies: the discrete-event simulator,
+# the five engines, the CLI, the evaluation harness and the HTML dashboard are
+# all pure stdlib, so the project runs anywhere Python does with no install step.
+#
+# (Optional, only if you want to run the test suite with pytest instead of the
+#  bundled runner:)
+# pytest>=7.0

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinForge — Verification Report</title>
+<style>
+  :root{
+    --bg:#0b0f1a; --panel:#121829; --panel2:#0e1322; --line:#1f2940;
+    --ink:#e8edf7; --mut:#8a95ad; --dim:#60708d;
+    --ok:#34d399; --warn:#fbbf24; --bad:#f87171; --accent:#60a5fa; --accent2:#a78bfa;
+    --base:#64748b; --cand:#60a5fa;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#16203a 0,var(--bg) 55%);
+    color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px}
+  header.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:6px}
+  .logo{font-weight:800;font-size:26px;letter-spacing:-.5px}
+  .logo .f{color:var(--accent)}
+  .tag{color:var(--mut);font-size:13px;border-left:1px solid var(--line);padding-left:14px}
+  .sub{color:var(--mut);margin:2px 0 26px;font-size:14px}
+  .grid{display:grid;gap:18px}
+  .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);
+    border-radius:14px;padding:20px 22px}
+  h2{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--mut);margin:0 0 16px;font-weight:700}
+  h3{margin:0 0 4px;font-size:16px}
+  .hero{display:grid;grid-template-columns:1.1fr .9fr;gap:18px}
+  @media(max-width:820px){.hero{grid-template-columns:1fr}}
+  .verdict{display:flex;flex-direction:column;justify-content:center;gap:10px}
+  .badge{display:inline-flex;align-items:center;gap:10px;font-weight:800;font-size:15px;
+    padding:8px 16px;border-radius:999px;width:max-content;border:1px solid}
+  .badge.BLOCK{color:var(--bad);border-color:#43283099;background:#2a141a}
+  .badge.PROMOTE{color:var(--ok);border-color:#1f3a33;background:#0e1f1b}
+  .badge.PROMOTE_WITH_CAUTION{color:var(--warn);border-color:#3a3320;background:#1f1b0e}
+  .dot{width:9px;height:9px;border-radius:50%;background:currentColor;box-shadow:0 0 12px currentColor}
+  .score{font-size:60px;font-weight:800;line-height:1;letter-spacing:-2px}
+  .score small{font-size:18px;color:var(--mut);font-weight:600}
+  .meter{height:9px;border-radius:999px;background:#1b2338;overflow:hidden;margin-top:4px}
+  .meter > i{display:block;height:100%;border-radius:999px}
+  .kv{display:flex;gap:26px;flex-wrap:wrap;color:var(--mut);font-size:13px;margin-top:6px}
+  .kv b{color:var(--ink);font-weight:700}
+  /* comparison bars */
+  .cmp{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media(max-width:820px){.cmp{grid-template-columns:1fr}}
+  .metric{background:#0e1322;border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+  .metric .name{color:var(--mut);font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+  .bars{margin-top:12px;display:flex;flex-direction:column;gap:9px}
+  .bar{display:grid;grid-template-columns:62px 1fr auto;align-items:center;gap:10px;font-size:13px}
+  .bar .lab{color:var(--mut)}
+  .track{height:16px;background:#161d30;border-radius:6px;overflow:hidden}
+  .track > i{display:block;height:100%;border-radius:6px}
+  .bar .val{font-variant-numeric:tabular-nums;font-weight:700;min-width:70px;text-align:right}
+  .legend{display:flex;gap:18px;color:var(--mut);font-size:12px;margin-top:4px}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .sw{width:11px;height:11px;border-radius:3px;display:inline-block}
+  /* topology */
+  .topo{overflow:auto}
+  svg{display:block;width:100%;height:auto}
+  .node rect{rx:9;ry:9;stroke-width:1.5}
+  .node text{fill:var(--ink);font-size:12px;font-weight:600}
+  .node .cap{fill:var(--mut);font-size:10px;font-weight:500}
+  .edge{stroke:#36425e;stroke-width:1.6;fill:none;opacity:.6}
+  .lgchip{display:inline-flex;align-items:center;gap:6px;margin-right:16px;color:var(--mut);font-size:12px}
+  /* table */
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line)}
+  th{color:var(--mut);font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.07em}
+  td.num{text-align:right;font-variant-numeric:tabular-nums}
+  tr.reg{background:#1a0f14}
+  tr.incon{color:var(--dim)}
+  .pill{font-size:11px;font-weight:700;padding:2px 9px;border-radius:999px}
+  .pill.r{color:var(--bad);background:#2a141a}
+  .pill.i{color:var(--mut);background:#182036}
+  .pill.o{color:var(--ok);background:#0e1f1b}
+  /* research cards */
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+  @media(max-width:820px){.cards{grid-template-columns:repeat(2,1fr)}}
+  .card{background:#0e1322;border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card .big{font-size:30px;font-weight:800;letter-spacing:-1px}
+  .card .cap{color:var(--mut);font-size:12px;margin-top:3px}
+  .card .big.ok{color:var(--ok)} .card .big.ac{color:var(--accent)} .card .big.p{color:var(--accent2)}
+  ul.ev{margin:8px 0 0;padding-left:18px;color:var(--mut)} ul.ev li{margin:5px 0}
+  ul.ev li b{color:var(--ink)}
+  .rec{color:var(--accent)}
+  footer{color:var(--dim);font-size:12px;margin-top:30px;text-align:center}
+  .muted{color:var(--mut)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo"><span class="f">Twin</span>Forge</div>
+    <div class="tag">Test in the Twin. Trust in Production.</div>
+  </header>
+  <div class="sub" id="subtitle"></div>
+  <div class="grid" id="root"></div>
+  <footer>Generated by TwinForge — Dependency-Aware Differential Infrastructure Verification.
+    All figures are measured from the digital-twin simulator.</footer>
+</div>
+
+<script id="data" type="application/json">/*__TWINFORGE_DATA__*/</script>
+<script>
+const DATA = JSON.parse(document.getElementById('data').textContent);
+const $ = (h)=>{const t=document.createElement('template');t.innerHTML=h.trim();return t.content.firstChild;};
+const root = document.getElementById('root');
+const fmtMs = v => v>=1000 ? (v/1000).toFixed(2)+'s' : Math.round(v)+'ms';
+const pct = v => (v*100).toFixed(v*100>=10?0:1)+'%';
+
+/* ---- hero verdict ---- */
+function heroPanel(run, title){
+  const d = run.decision;
+  const scoreCol = d.verdict==='BLOCK'?'var(--bad)':d.verdict==='PROMOTE'?'var(--ok)':'var(--warn)';
+  const p = document.createElement('div'); p.className='panel';
+  p.innerHTML = `<h2>${title}</h2>
+   <div class="hero">
+     <div class="verdict">
+       <div class="badge ${d.verdict}"><span class="dot"></span>${d.verdict.replace(/_/g,' ')}</div>
+       <h3 style="margin-top:6px">${run.change}</h3>
+       <div class="kv">
+         <div><b>${run.experiments_run}</b> experiments</div>
+         <div><b>${run.report.num_regressions}</b> attributable regressions</div>
+         <div><b>$${run.estimated_cost_usd.toFixed(3)}</b> / run</div>
+       </div>
+     </div>
+     <div>
+       <div class="score" style="color:${scoreCol}">${Math.round(d.safety_score)}<small>/100 safety</small></div>
+       <div class="meter"><i style="width:${d.safety_score}%;background:${scoreCol}"></i></div>
+       <ul class="ev">${d.reasons.slice(0,4).map(r=>`<li>${escape(r)}</li>`).join('')}</ul>
+       ${d.recommendations.length?`<div class="muted" style="margin-top:8px;font-size:12px">Recommended fixes</div>
+         <ul class="ev">${d.recommendations.slice(0,3).map(r=>`<li class="rec">${escape(r)}</li>`).join('')}</ul>`:''}
+     </div>
+   </div>`;
+  return p;
+}
+function escape(s){return String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+
+/* ---- comparison bars ---- */
+function cmpMetric(name, baseVal, candVal, fmt, lowerIsBetter=true, max=null){
+  const m = max ?? Math.max(baseVal, candVal, 1e-9);
+  const bw = Math.max(2, baseVal/m*100), cw = Math.max(2, candVal/m*100);
+  const candBad = lowerIsBetter ? candVal>baseVal*1.1 : candVal<baseVal*0.9;
+  const candCol = candBad ? 'var(--bad)' : 'var(--cand)';
+  return `<div class="metric"><div class="name">${name}</div>
+    <div class="bars">
+      <div class="bar"><span class="lab">baseline</span><div class="track"><i style="width:${bw}%;background:var(--base)"></i></div><span class="val">${fmt(baseVal)}</span></div>
+      <div class="bar"><span class="lab">candidate</span><div class="track"><i style="width:${cw}%;background:${candCol}"></i></div><span class="val" style="color:${candCol}">${fmt(candVal)}</span></div>
+    </div></div>`;
+}
+function flagshipPanel(fl){
+  const p=document.createElement('div');p.className='panel';
+  const b=fl.baseline,c=fl.candidate;
+  p.innerHTML=`<h2>Differential analysis — experiment: ${fl.experiment}</h2>
+    <div class="cmp">
+      ${cmpMetric('p95 latency', b.p95_ms, c.p95_ms, fmtMs)}
+      ${cmpMetric('error rate', b.error_rate, c.error_rate, pct)}
+      ${cmpMetric('throughput (rps)', b.throughput_rps, c.throughput_rps, v=>Math.round(v), false)}
+    </div>
+    <div class="legend"><span><i class="sw" style="background:var(--base)"></i>baseline (current prod)</span>
+      <span><i class="sw" style="background:var(--cand)"></i>candidate (proposed change)</span></div>`;
+  return p;
+}
+
+/* ---- topology graph ---- */
+function topoPanel(topo, blast){
+  const p=document.createElement('div');p.className='panel topo';
+  const cols={gateway:0,service:1,datastore:2,queue:2};
+  const order={gateway:['api-gateway'],service:['auth-service','order-service','payment-service','inventory-service'],ds:['postgres','redis','kafka']};
+  const names=Object.keys(topo.services);
+  // assign columns
+  const colOf=n=>cols[topo.services[n].kind]??1;
+  const byCol={0:[],1:[],2:[]};
+  names.forEach(n=>byCol[colOf(n)].push(n));
+  const W=1040,H=Math.max(360, Math.max(...Object.values(byCol).map(a=>a.length))*78+40);
+  const colX=[90,430,820], boxW=175,boxH=50;
+  const pos={};
+  [0,1,2].forEach(c=>{const arr=byCol[c];const gap=H/(arr.length+1);
+    arr.forEach((n,i)=>pos[n]={x:colX[c],y:gap*(i+1)});});
+  const affected=new Set(blast?blast.affected:[]);
+  const target=blast?blast.target:null;
+  let edges='';
+  topo.dependencies.forEach(d=>{const a=pos[d.caller],b=pos[d.callee];if(!a||!b)return;
+    const x1=a.x+boxW,y1=a.y,x2=b.x,y2=b.y,mx=(x1+x2)/2;
+    edges+=`<path class="edge" d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}"${d.optional?' stroke-dasharray="4 4"':''}/>`;});
+  let nodes='';
+  names.forEach(n=>{const q=pos[n];const s=topo.services[n];
+    const inB=affected.has(n), isT=n===target;
+    const fill=isT?'#2b2250':inB?'#15233f':'#121a2c';
+    const stroke=isT?'var(--accent2)':inB?'var(--accent)':'var(--line)';
+    nodes+=`<g class="node" transform="translate(${q.x},${q.y-boxH/2})">
+      <rect width="${boxW}" height="${boxH}" fill="${fill}" stroke="${stroke}"></rect>
+      <text x="12" y="22">${n}</text>
+      <text x="12" y="39" class="cap">${s.kind} · pool ${s.capacity}</text></g>`;});
+  p.innerHTML=`<h2>Infrastructure digital twin — blast radius of the change</h2>
+    <div style="margin-bottom:10px">
+      <span class="lgchip"><i class="sw" style="background:#2b2250;border:1px solid var(--accent2)"></i>changed service</span>
+      <span class="lgchip"><i class="sw" style="background:#15233f;border:1px solid var(--accent)"></i>in blast radius (tested)</span>
+      <span class="lgchip"><i class="sw" style="background:#121a2c;border:1px solid var(--line)"></i>outside (skipped)</span>
+      <span class="lgchip">— dashed = optional dependency</span>
+    </div>
+    <svg viewBox="0 0 ${W} ${H}">${edges}${nodes}</svg>`;
+  return p;
+}
+
+/* ---- experiments table ---- */
+function tablePanel(report){
+  const p=document.createElement('div');p.className='panel';
+  const rows=report.conditions.map(c=>{
+    const cls=c.regression?'reg':(c.baseline_unstable?'incon':'');
+    const pill=c.regression?'<span class="pill r">regression</span>':
+      c.baseline_unstable?'<span class="pill i">inconclusive</span>':'<span class="pill o">pass</span>';
+    return `<tr class="${cls}">
+      <td>${c.name}</td>
+      <td class="num">${Math.round(c.baseline.p95_ms)}</td>
+      <td class="num" style="color:${c.regression?'var(--bad)':'inherit'}">${Math.round(c.candidate.p95_ms)}</td>
+      <td class="num">${pct(c.baseline.error_rate)}</td>
+      <td class="num" style="color:${c.regression?'var(--bad)':'inherit'}">${pct(c.candidate.error_rate)}</td>
+      <td class="num">${c.latency_increase>0?'+':''}${Math.round(c.latency_increase*100)}%</td>
+      <td>${pill}</td></tr>`;}).join('');
+  p.innerHTML=`<h2>Chaos experiments — baseline vs candidate</h2>
+    <table><thead><tr><th>experiment</th><th class="num">base p95</th><th class="num">cand p95</th>
+      <th class="num">base err</th><th class="num">cand err</th><th class="num">Δ p95</th><th>outcome</th></tr></thead>
+      <tbody>${rows}</tbody></table>
+    <div class="muted" style="font-size:12px;margin-top:10px">Inconclusive = the baseline also breaches its SLO under this
+      fault (e.g. a shared datastore), so the comparison is not attributable to the change and is excluded from the verdict.</div>`;
+  return p;
+}
+
+/* ---- research metrics ---- */
+function researchPanel(ev){
+  const m=ev.metrics;
+  const p=document.createElement('div');p.className='panel';
+  p.innerHTML=`<h2>Research evaluation — ${m.num_changes} labelled changes (${m.num_regressions} regressions, ${m.num_benign} benign)</h2>
+    <div class="cards">
+      <div class="card"><div class="big ok">${pct(m.detection_rate)}</div><div class="cap">regression detection rate (recall)</div></div>
+      <div class="card"><div class="big ok">${pct(m.false_positive_rate)}</div><div class="cap">false-positive rate</div></div>
+      <div class="card"><div class="big ac">${pct(m.mean_experiments_avoided)}</div><div class="cap">experiments avoided vs exhaustive</div></div>
+      <div class="card"><div class="big p">${pct(m.verdict_parity_vs_exhaustive)}</div><div class="cap">verdict parity with exhaustive</div></div>
+      <div class="card"><div class="big">${m.precision!=null?pct(m.precision):'—'}</div><div class="cap">precision</div></div>
+      <div class="card"><div class="big">${m.mean_detection_time_s!=null?m.mean_detection_time_s+'s':'—'}</div><div class="cap">mean time-to-detect</div></div>
+      <div class="card"><div class="big ac">$${m.mean_cost_dep_aware_usd.toFixed(3)}</div><div class="cap">infra cost / run (dep-aware)</div></div>
+      <div class="card"><div class="big">${pct(m.cost_reduction)}</div><div class="cap">cost reduction vs exhaustive</div></div>
+    </div>
+    <div class="muted" style="font-size:12.5px;margin-top:14px">Dependency-aware selection reaches the same verdicts as
+      exhaustive chaos testing while running ${pct(m.mean_experiments_avoided)} fewer experiments — the regressions are caught,
+      the benign changes are not, more cheaply.</div>`;
+  return p;
+}
+
+/* ---- render ---- */
+document.getElementById('subtitle').textContent =
+  `Verification report for the “${DATA.topology.name}” application — `+
+  `${Object.keys(DATA.topology.services).length} services, ${DATA.topology.dependencies.length} dependencies.`;
+
+if(DATA.blocked_run){
+  root.appendChild(heroPanel(DATA.blocked_run,'Release gate decision — proposed change'));
+  root.appendChild(topoPanel(DATA.topology, DATA.blocked_run.plan.blast_radius));
+  if(DATA.flagship) root.appendChild(flagshipPanel(DATA.flagship));
+  root.appendChild(tablePanel(DATA.blocked_run.report));
+  if(DATA.fixed_run) root.appendChild(heroPanel(DATA.fixed_run,'After the fix — rerun of the same experiments'));
+}
+if(DATA.evaluation) root.appendChild(researchPanel(DATA.evaluation));
+</script>
+</body>
+</html>
