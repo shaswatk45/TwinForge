@@ -6,6 +6,7 @@ cli.py — TwinForge command-line interface.
     python -m twinforge.cli demo [--quick]
     python -m twinforge.cli evaluate [--fast]
     python -m twinforge.cli dashboard         build results/dashboard.html
+    python -m twinforge.cli serve             web console at http://localhost:8000
 
 `verify` is the single-change entry point used in CI: it prints the verdict and,
 with --json, writes the full evidence. `dashboard` renders a self-contained HTML
@@ -102,6 +103,12 @@ def cmd_dashboard(args) -> int:
     return 0
 
 
+def cmd_serve(args) -> int:
+    from .server import serve
+    serve(args.host, args.port)
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(prog="twinforge", description="TwinForge CLI")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -127,6 +134,11 @@ def main() -> int:
 
     db = sub.add_parser("dashboard", help="build the HTML report from results/")
     db.set_defaults(fn=cmd_dashboard)
+
+    s = sub.add_parser("serve", help="run the TwinForge web console")
+    s.add_argument("--host", default="127.0.0.1")
+    s.add_argument("--port", type=int, default=8000)
+    s.set_defaults(fn=cmd_serve)
 
     args = ap.parse_args()
     return args.fn(args)

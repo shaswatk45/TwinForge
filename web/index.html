@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinForge Console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f7cff'/%3E%3Cpath d='M9 10h14M16 10v13' stroke='white' stroke-width='3.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="#/verify">
+    <span class="brand-mark">T</span>
+    <span class="brand-name">Twin<b>Forge</b></span>
+    <span class="brand-tag">Release verification console</span>
+  </a>
+  <nav class="tabs" id="tabs">
+    <a href="#/verify" data-view="verify">Verify a change</a>
+    <a href="#/runs" data-view="runs">Run history</a>
+    <a href="#/research" data-view="research">Research results</a>
+    <a href="#/about" data-view="about">How it works</a>
+  </nav>
+  <div class="env" id="env">
+    <span class="dot"></span><span id="env-text">Connecting…</span>
+  </div>
+</header>
+
+<main id="app">
+  <!-- ===================== VERIFY ===================== -->
+  <section class="view" id="view-verify">
+    <aside class="panel side">
+      <div class="side-section">
+        <h3>Proposed change</h3>
+        <p class="hint">Pick a pull request to verify, or build your own below.</p>
+        <div class="presets" id="presets"></div>
+      </div>
+
+      <form class="side-section form" id="change-form" autocomplete="off">
+        <label class="field">
+          <span>Service being changed</span>
+          <select name="target" id="f-target"></select>
+        </label>
+        <div class="row2">
+          <label class="field">
+            <span>Version</span>
+            <input name="version" id="f-version" value="v2.0">
+          </label>
+          <label class="field">
+            <span>Pool size</span>
+            <output id="o-capacity" class="pill-out">80 → 8</output>
+          </label>
+        </div>
+        <label class="field">
+          <span>Connection / worker pool <em id="o-cap-mult">×0.10</em></span>
+          <input type="range" name="capacity_mult" id="f-cap" min="0.05" max="2" step="0.01" value="0.1">
+        </label>
+        <label class="field">
+          <span>Extra processing time <em id="o-ms">+5 ms</em></span>
+          <input type="range" name="service_ms_add" id="f-ms" min="0" max="40" step="1" value="5">
+        </label>
+        <label class="field">
+          <span>Extra error rate <em id="o-err">+0.15%</em></span>
+          <input type="range" name="error_rate_add" id="f-err" min="0" max="0.02" step="0.0005" value="0.0015">
+        </label>
+
+        <h3 class="mt">Twin workload</h3>
+        <label class="field">
+          <span>Replayed traffic <em id="o-rps">150 req/s</em></span>
+          <input type="range" name="rps" id="f-rps" min="50" max="250" step="10" value="150">
+        </label>
+        <div class="field">
+          <span>Simulated duration per experiment</span>
+          <div class="seg" id="seg-duration">
+            <button type="button" data-v="8">Quick · 8 s</button>
+            <button type="button" data-v="14" class="on">Standard · 14 s</button>
+          </div>
+        </div>
+        <div class="field">
+          <span>Experiment selection</span>
+          <div class="seg" id="seg-strategy">
+            <button type="button" data-v="dependency_aware" class="on">Dependency-aware</button>
+            <button type="button" data-v="exhaustive">Exhaustive</button>
+          </div>
+        </div>
+
+        <button class="btn-run" id="btn-run" type="submit">
+          <span class="run-ico">▶</span><span id="btn-run-text">Run verification</span>
+        </button>
+        <p class="hint center" id="plan-hint"></p>
+      </form>
+    </aside>
+
+    <aside class="verdict-col">
+      <div class="panel verdict-panel" id="verdict-panel">
+        <div class="verdict-empty" id="verdict-empty">
+          <div class="ve-ring"></div>
+          <h3>Release gate</h3>
+          <p>Run a verification to get a PROMOTE / BLOCK decision with evidence.</p>
+        </div>
+        <div class="verdict-body hidden" id="verdict-body"></div>
+      </div>
+    </aside>
+
+    <div class="main-col">
+        <div class="panel">
+          <div class="panel-head">
+            <div>
+              <h2>Digital twin · <span id="app-name">ecommerce</span></h2>
+              <p class="sub" id="twin-sub">8 services · blast radius of the selected change is highlighted</p>
+            </div>
+            <div class="legend">
+              <span><i class="lg target"></i>Changed</span>
+              <span><i class="lg blast"></i>Blast radius</span>
+              <span><i class="lg out"></i>Not affected</span>
+            </div>
+          </div>
+          <div class="graph-wrap"><svg id="graph" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid meet"></svg></div>
+          <div class="plan-strip" id="plan-strip"></div>
+        </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <h2>Chaos experiment matrix</h2>
+            <p class="sub">Each cell runs the baseline and the candidate twin under the same fault, traffic and seed. Click a cell to inspect it.</p>
+          </div>
+          <div class="legend">
+            <span><i class="lg pass"></i>Pass</span>
+            <span><i class="lg fail"></i>Regression</span>
+            <span><i class="lg inc"></i>Inconclusive</span>
+            <span><i class="lg skip"></i>Skipped</span>
+          </div>
+        </div>
+        <div class="progress hidden" id="progress"><div class="bar" id="progress-bar"></div><span id="progress-text"></span></div>
+        <div id="matrix" class="matrix"></div>
+      </div>
+
+      <div class="grid-bottom">
+        <div class="panel" id="detail-panel">
+          <div class="panel-head"><div><h2 id="detail-title">Experiment detail</h2><p class="sub" id="detail-sub">Select an experiment in the matrix.</p></div></div>
+          <div id="detail"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-head"><div><h2>p95 latency · baseline vs candidate</h2><p class="sub">Every experiment, log scale. Red line = 800 ms SLO.</p></div></div>
+          <div id="dumbbell" class="chart"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== RUNS ===================== -->
+  <section class="view hidden" id="view-runs">
+    <div class="page">
+      <div class="page-head">
+        <h1>Run history</h1>
+        <p>Every verification is saved. Open one to see its full evidence again, or tick two to compare them side by side.</p>
+      </div>
+      <div class="panel">
+        <div class="runs-toolbar">
+          <button class="btn" id="btn-compare" disabled>Compare selected</button>
+          <span class="hint" id="compare-hint">Tick two runs to compare.</span>
+        </div>
+        <table class="table" id="runs-table">
+          <thead><tr><th></th><th>When</th><th>Change</th><th>Selection</th><th>Experiments</th><th>Score</th><th>Verdict</th><th>Time</th><th></th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="empty hidden" id="runs-empty">No runs yet. Go to <a href="#/verify">Verify a change</a> and run one.</p>
+      </div>
+      <div class="compare hidden" id="compare"></div>
+    </div>
+  </section>
+
+  <!-- ===================== RESEARCH ===================== -->
+  <section class="view hidden" id="view-research">
+    <div class="page">
+      <div class="page-head">
+        <h1>Research results</h1>
+        <p>Benchmark of 10 labelled changes (5 real regressions, 5 harmless). Each is verified twice: with dependency-aware experiment selection and with exhaustive chaos testing. Every number below is measured by the simulator.</p>
+      </div>
+      <div id="research"></div>
+    </div>
+  </section>
+
+  <!-- ===================== ABOUT ===================== -->
+  <section class="view hidden" id="view-about">
+    <div class="page" id="about"></div>
+  </section>
+</main>
+
+<div class="toast hidden" id="toast"></div>
+<script type="module" src="/js/app.js"></script>
+</body>
+</html>

@@ -1,5 +1,7 @@
 # TwinForge
 
+[![TwinForge CI](https://github.com/shaswatk45/TwinForge/actions/workflows/twinforge-ci.yml/badge.svg?event=push)](https://github.com/shaswatk45/TwinForge/actions/workflows/twinforge-ci.yml)
+
 **A production-grade digital twin for predicting, testing and preventing infrastructure failures before deployment.**
 
 > *Test in the Twin. Trust in Production.*
@@ -83,11 +85,89 @@ Dependency-aware experiment selection lives in
 
 ---
 
+## TwinForge Console (web app)
+
+An interactive release-verification console, served by a stdlib-only Python
+API server; the frontend is vanilla ES modules with no build step and works
+offline.
+
+```bash
+python app.py                 # -> http://localhost:8000
+python app.py --port 9000     # or: python -m twinforge.cli serve --port 9000
+```
+
+- **Verify a change** — pick a pull request (or set your own pool / latency /
+  error-rate change), see its blast radius on the live service graph, and run
+  it. Each experiment streams into the chaos matrix as it finishes
+  (Server-Sent Events, parallel worker processes). The release gate gives a
+  safety score, a PROMOTE / CAUTION / BLOCK verdict, evidence and recommended
+  fixes. Click any cell to compare baseline and candidate on that experiment.
+- **Apply the fix & re-verify** — one click re-runs the same experiments on
+  the fixed version (payment v2.0 BLOCK 0/100 → v2.1 PROMOTE 100/100).
+- **Run history** — every run is saved to `results/runs/`; tick two to
+  compare them side by side.
+- **Research results** — the labelled-benchmark metrics, confusion matrix and
+  experiments saved per change (needs `python evaluate.py` run once).
+- **How it works** — the method, the gate formula and the twin.
+
+API: `GET /api/topology · /api/presets · /api/runs · /api/runs/<id> ·
+/api/runs/<id>/events (SSE) · /api/evaluation`, `POST /api/plan · /api/runs`.
+
+---
+
+## Docker
+
+The console ships as a small image (`python:3.12-slim`, ~180 MB, runs as a
+non-root user, with a container health check):
+
+```bash
+docker compose up --build          # -> http://localhost:8000
+# or
+docker build -t twinforge .
+docker run -p 8000:8000 twinforge
+```
+
+`docker compose` mounts `./results` so run history survives restarts and the
+Research page can read `results/evaluation.json`.
+
+---
+
+## CI/CD release gate (GitHub Actions)
+
+`.github/workflows/twinforge-ci.yml` runs TwinForge as a real pipeline gate on
+every push and pull request:
+
+```
+unit tests ──┬── gate self-check   (payment v2.0 must be BLOCKED, else fail)
+             └── release gate      (twinforge verify on the proposed change)
+                        │
+                        └── Docker build + smoke test   (only if PROMOTE)
+```
+
+- **Release gate:** `python -m twinforge.cli verify --change <change> --json`
+  exits non-zero on BLOCK, which fails the pipeline and skips the Docker stage,
+  so a risky change never gets an image built. The verdict, safety score,
+  evidence and fixes are written to the run's summary page, and
+  `verify.json` is uploaded as an artifact.
+- **Gate self-check:** proves the gate still catches a known regression, so a
+  broken gate cannot silently promote everything.
+- **Docker stage:** builds the image, waits for the health check, then
+  `ci/smoke_test.py` drives the API and runs a full verification inside the
+  container.
+- **Try it:** Actions tab → *TwinForge CI* → *Run workflow*, pick
+  `payment_v2` (pipeline goes red: BLOCK, Docker skipped) or `payment_fix`
+  (green: PROMOTE, image built and tested).
+
+---
+
 ## Quick start
 
 No installation, no dependencies — Python 3.10+ standard library only.
 
 ```bash
+# 0. The interactive console
+python app.py                       # -> http://localhost:8000
+
 # 1. The flagship demonstration (the full storyline, with measured numbers)
 python demo.py
 
@@ -177,7 +257,14 @@ twinforge/
     differential.py  # baseline-vs-candidate comparison + SLOs (Module D)
     gate.py          # release-safety score + verdict (Module E)
     pipeline.py      # end-to-end workflow + cost model
+    server.py        # console API server (JSON + Server-Sent Events)
     cli.py           # command-line interface
+  web/               # console frontend (index.html, css/, js/ ES modules)
+  app.py             # starts the console
+  Dockerfile         # container image (python:3.12-slim, non-root, health check)
+  docker-compose.yml # one-command local run
+  .github/workflows/ # CI: tests -> release gate -> Docker build + smoke test
+  ci/                # gate report + container smoke test used by CI
   demo.py            # flagship demonstration
   evaluate.py        # research evaluation harness
   dashboard/

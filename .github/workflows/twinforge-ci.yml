@@ -1,0 +1,121 @@
+# TwinForge CI: unit tests -> release gate on the digital twin -> Docker build.
+#
+# The release gate runs `twinforge verify` on the proposed change. It exits
+# non-zero on BLOCK, which fails the pipeline and skips the Docker stage, so a
+# risky change never gets an image built.
+#
+# Run it by hand from the Actions tab ("Run workflow") and pick a change:
+#   payment_fix  payment-service v2.1, pool restored  -> PROMOTE, pipeline green
+#   payment_v2   payment-service v2.0, pool 80 -> 8   -> BLOCK, pipeline red
+
+name: TwinForge CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      change:
+        description: "Proposed change to verify"
+        type: choice
+        options:
+          - payment_fix
+          - payment_v2
+        default: payment_fix
+
+permissions:
+  contents: read
+
+concurrency:
+  group: twinforge-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHONIOENCODING: utf-8
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run the test suite
+        run: python tests/test_twinforge.py
+
+  gate-self-check:
+    name: Gate self-check (must block a known regression)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: payment-service v2.0 (pool 80 -> 8) must be BLOCKED
+        run: |
+          if python -m twinforge.cli verify --change payment_v2; then
+            echo "::error::The release gate promoted a known regression."
+            exit 1
+          fi
+          echo "The gate correctly blocked the known regression."
+
+  release-gate:
+    name: Release gate (verify on the digital twin)
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CHANGE: ${{ inputs.change || 'payment_fix' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Verify the proposed change (exits non-zero on BLOCK)
+        run: python -m twinforge.cli verify --change "$CHANGE" --json
+      - name: Publish the gate report
+        if: always()
+        run: python ci/gate_summary.py results/verify.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the verdict and evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twinforge-verdict-${{ env.CHANGE }}
+          path: results/verify.json
+          if-no-files-found: ignore
+
+  docker:
+    name: Docker build and smoke test (only after PROMOTE)
+    needs: [gate-self-check, release-gate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t "twinforge:${GITHUB_SHA::7}" .
+      - name: Start the container
+        run: docker run -d --name twinforge -p 8000:8000 "twinforge:${GITHUB_SHA::7}"
+      - name: Wait for the container health check
+        run: |
+          for i in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' twinforge)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && exit 0
+            sleep 2
+          done
+          echo "::error::The container never became healthy."
+          exit 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Smoke-test the API and run one verification in the container
+        run: python ci/smoke_test.py http://localhost:8000
+      - name: Container logs
+        if: always()
+        run: docker logs twinforge

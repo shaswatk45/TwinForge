@@ -1,0 +1,13 @@
+# docker compose up --build   ->   http://localhost:8000
+services:
+  twinforge:
+    build: .
+    image: twinforge:latest
+    container_name: twinforge-console
+    ports:
+      - "8000:8000"
+    volumes:
+      # Keeps run history across restarts and shows results/evaluation.json
+      # on the Research page if you have run evaluate.py on the host.
+      - ./results:/app/results
+    restart: unless-stopped
